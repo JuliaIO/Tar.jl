@@ -5,7 +5,7 @@ on:
   push:
     branches:
       - master
-      - release-1.9
+      - release-*
     tags: '*'
 
 concurrency:
