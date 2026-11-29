@@ -39,6 +39,9 @@ jobs:
             arch: x86
           - os: macOS-latest
             version: 'min'
+          # We no longer support 32-bit Windows
+          - os: windows-latest
+            arch: x86
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/cache@v3
