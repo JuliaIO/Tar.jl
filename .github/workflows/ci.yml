@@ -1,56 +1,58 @@
 name: CI
+
 on:
   pull_request:
-    branches:
-      - master
-      - release-1.9
   push:
     branches:
       - master
-      - release-1.9
+      - release-*
     tags: '*'
+
+concurrency:
+  # Skip intermediate builds: always.
+  # Cancel intermediate builds: always.
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     name: Julia ${{ matrix.version }} - ${{ matrix.os }} - ${{ matrix.arch }} - ${{ github.event_name }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         version:
-          - '1.3'
-          - '1' # automatically expands to the latest stable 1.x release of Julia.
-          - 'nightly'
+          - 'min'
+          - '1.10'
         os:
           - ubuntu-latest
           - macos-latest
           - windows-latest
         arch:
-          - x64
+          - default
           - x86
         # 32-bit Julia binaries are not available on macOS
         exclude:
           - os: macOS-latest
             arch: x86
+          - os: macOS-latest
+            version: 'min'
+          # We no longer support 32-bit Windows
+          - os: windows-latest
+            arch: x86
     steps:
-      - uses: actions/checkout@v2
-      - uses: julia-actions/setup-julia@v1
+      - uses: actions/checkout@v7
+      - uses: julia-actions/cache@v3
+      - uses: julia-actions/setup-julia@v3
         with:
           version: ${{ matrix.version }}
           arch: ${{ matrix.arch }}
-      - uses: actions/cache@v1
-        env:
-          cache-name: cache-artifacts
-        with:
-          path: ~/.julia/artifacts
-          key: ${{ runner.os }}-test-${{ env.cache-name }}-${{ hashFiles('**/Project.toml') }}
-          restore-keys: |
-            ${{ runner.os }}-test-${{ env.cache-name }}-
-            ${{ runner.os }}-test-${{ matrix.os }}
-            ${{ runner.os }}-
       - run: julia --color=yes .ci/test_and_change_uuid.jl
       - uses: julia-actions/julia-buildpkg@v1
       - uses: julia-actions/julia-runtest@v1
       - uses: julia-actions/julia-processcoverage@v1
-      - uses: codecov/codecov-action@v1
+      - uses: codecov/codecov-action@v7
         with:
-          file: lcov.info
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: lcov.info
