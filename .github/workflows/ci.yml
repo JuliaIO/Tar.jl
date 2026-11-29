@@ -2,9 +2,6 @@ name: CI
 
 on:
   pull_request:
-    branches:
-      - master
-      - release-1.9
   push:
     branches:
       - master
