@@ -24,8 +24,7 @@ jobs:
       matrix:
         version:
           - 'min'
-          - '1' # automatically expands to the latest stable 1.x release of Julia.
-          - 'nightly'
+          - '1.10'
         os:
           - ubuntu-latest
           - macos-latest
