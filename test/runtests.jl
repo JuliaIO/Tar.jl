@@ -370,6 +370,30 @@ end
     rm(tmpd)
 end
 
+!Sys.iswindows() &&
+@testset "check for symlinks on disk" begin
+    tmpd = mktempdir() # external link target
+    root = mktempdir()
+    mkdir(joinpath(root, "dir"))
+    touch(joinpath(root, "file"))
+    symlink(tmpd, joinpath(root, "link"))
+    symlink(tmpd, joinpath(root, "dir", "link"))
+    for path in ["x", "dir", "dir/x", "new/x", "file", "file/x"]
+        parts = split(path, '/')
+        @test Tar.check_no_symlinks(root, parts, length(parts), path) === nothing
+    end
+    for path in ["link", "link/x", "dir/link", "dir/link/x"]
+        parts = split(path, '/')
+        test_error_prefix("Tarball contains path with symlink prefix on disk") do
+            Tar.check_no_symlinks(root, parts, length(parts), path)
+        end
+    end
+    # only the first `n` components are checked
+    @test Tar.check_no_symlinks(root, ["link"], 0, "link") === nothing
+    rm(root, recursive=true)
+    rm(tmpd)
+end
+
 @testset "overwrites" begin
     tmp = mktempdir() # external link target
     file = Tar.Header("file", :file, 0o755, 0, "")
@@ -518,6 +542,24 @@ end
     # check temp dir is empty, remove it
     @test isempty(readdir(tmp))
     rm(tmp)
+    # mutual directory prefix cycle: a/x -> ../b, b/y -> ../a
+    # these can't be faithfully copied and should be skipped
+    tarball2 = let io = IOBuffer()
+        tar_write_dir(io, "a")
+        tar_write_file(io, "a/file", data₁)
+        tar_write_dir(io, "b")
+        tar_write_file(io, "b/file", data₂)
+        tar_write_link(io, "a/x", "../b")
+        tar_write_link(io, "b/y", "../a")
+        write(io, zeros(UInt8, 1024))
+        seekstart(io)
+    end
+    dir = Tar.extract(tarball2, copy_symlinks=true)
+    test_file("a/file", data₁)
+    test_file("b/file", data₂)
+    test_none("a/x")
+    test_none("b/y")
+    rm(dir, recursive=true)
 end
 
 @testset "bad Windows paths" begin
@@ -526,6 +568,7 @@ end
         "c:", "\\", "D:\\tmp", "*.*", "\1.txt",
         "PRN", "LPT1", "lpt2", "LpT3", "Com9",
         "CON.txt", "PRN.∀", "\xba\xdd",
+        "file.", "file ", "dir/trailing.",
     ]
     for name in bad
         with_tarball(Tar.Header(name, :file, 0o644, 0, "")) do tarball
@@ -554,6 +597,7 @@ end
         "c;", "÷", "D;÷tmp", "+.+", "1.txt",
         ".PRN", "LPT0", "𝕃pt2", " LpT3", "Com",
         "CON⋅txt", "PRN-", "\xdd\xba",
+        "fi.le", "fi le", ".hidden",
     ]
     for name in fine
         with_tarball(Tar.Header(name, :file, 0o644, 0, "")) do tarball
